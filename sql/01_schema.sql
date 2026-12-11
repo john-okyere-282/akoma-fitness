@@ -99,7 +99,30 @@ CREATE TABLE booking (
     booked_at   timestamp NOT NULL DEFAULT now(),
     status      text NOT NULL DEFAULT 'BOOKED' CHECK (status IN ('BOOKED', 'CANCELLED')),
     -- One booking per member per session (A3). To re-book after a cancel, set status back to BOOKED.
-    CONSTRAINT booking_one_per_member_session UNIQUE (member_id, session_id)
+    CONSTRAINT booking_one_per_member_session UNIQUE (member_id, session_id),
+    -- Lets payment point at (booking, member) together, so a payment cannot name another member's booking.
+    CONSTRAINT booking_id_member_unique UNIQUE (booking_id, member_id)
+);
+
+-- ---------------------------------------------------------------------------
+-- Payments (A16): what was actually charged and paid, so a disputed charge can be checked against the plan
+-- and price that applied (v_booking_history). Money history is never lost: RESTRICT, and rows are audited.
+-- booking_id is optional because a monthly fee or a class pack is not tied to one class.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE payment (
+    payment_id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    member_id    integer NOT NULL REFERENCES member (member_id) ON DELETE RESTRICT,
+    plan_id      integer NOT NULL REFERENCES plan (plan_id)     ON DELETE RESTRICT,
+    booking_id   integer,
+    amount_ghs   numeric(10,2) NOT NULL CHECK (amount_ghs > 0),
+    paid_at      timestamp NOT NULL DEFAULT now(),
+    method       text NOT NULL CHECK (method IN ('CASH', 'MOBILE_MONEY', 'CARD', 'BANK_TRANSFER')),
+    reference    text,                                          -- receipt or mobile money transaction id
+    recorded_by  text NOT NULL CHECK (btrim(recorded_by) <> ''),
+    -- If a booking is named, it must be THIS member's booking. (Not enforced when booking_id is NULL.)
+    CONSTRAINT payment_booking_is_members
+        FOREIGN KEY (booking_id, member_id) REFERENCES booking (booking_id, member_id) ON DELETE RESTRICT
 );
 
 -- ---------------------------------------------------------------------------
@@ -217,6 +240,11 @@ CREATE TRIGGER audit_booking     AFTER INSERT OR UPDATE OR DELETE ON booking
     FOR EACH ROW EXECUTE FUNCTION write_audit('booking_id');
 CREATE TRIGGER audit_membership  AFTER INSERT OR UPDATE OR DELETE ON membership
     FOR EACH ROW EXECUTE FUNCTION write_audit('membership_id');
+-- Health notes and money are the most sensitive data here, so changes to them are audited too.
+CREATE TRIGGER audit_member_note AFTER INSERT OR UPDATE OR DELETE ON member_note
+    FOR EACH ROW EXECUTE FUNCTION write_audit('note_id');
+CREATE TRIGGER audit_payment     AFTER INSERT OR UPDATE OR DELETE ON payment
+    FOR EACH ROW EXECUTE FUNCTION write_audit('payment_id');
 
 -- The audit log is append-only: nobody can edit or erase history, not even by mistake.
 CREATE FUNCTION audit_log_append_only() RETURNS trigger

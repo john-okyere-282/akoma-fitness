@@ -17,6 +17,7 @@ number meant editing 11 rows and hoping none was missed. Now:
 | `membership` | one member on one plan for a date range | The plan is a fact that changes over time, so it needs a range |
 | `plan_price` | one plan's price from a date | Same reason: prices change |
 | `member_note` | one note | A member has many notes, so it cannot be a column |
+| `payment` | one payment received | What was actually paid. Optionally tied to one booking, and a composite foreign key makes sure that booking is the same member's |
 | `audit_log` | one change to a price, plan or booking | History of changes, separate from the data |
 
 Every non-key column depends on the key, the whole key, and nothing else. Two cases I checked on purpose:
@@ -42,6 +43,8 @@ left to the application. So:
 | One plan at a time | exclusion constraint on member and date range | test 5 |
 | Virtual class has a join link | CHECK | test 6, 12 |
 | Audit trail cannot be edited | trigger rejects UPDATE and DELETE on `audit_log` | test 9 |
+| Health notes and payments are audited | same audit trigger | test 13, 15 |
+| A payment is for a real amount and the member's own booking | CHECK (amount > 0) and a composite foreign key | test 14, 15 |
 
 A CHECK cannot count other rows, so capacity needs a trigger. The trigger locks the session row (`FOR UPDATE`),
 so two people booking the last spot at the same moment take turns and the second one is refused. That was tested
@@ -69,7 +72,7 @@ A third mode later (for example HYBRID) is one word added to the CHECK. If virtu
 fields (platform, recording link), those would go in a small `virtual_session_detail` table keyed by `session_id`,
 so in-person rows do not carry empty columns. That is not needed today (YAGNI).
 
-Not modelled because the brief and data do not say: rooms, payments, staff accounts, waiting lists. Each is a new
+Not modelled because the brief and data do not say: rooms, staff accounts, waiting lists, refunds. Each is a new
 table that points at an existing one, so none needs the current tables rebuilt.
 
 ## 3. Free-form notes: relational database or document store?
@@ -95,8 +98,8 @@ What would change my answer: notes become long documents with changing structure
 attachments), staff need fast free-text search over thousands of notes, or notes need a different retention or
 access policy from the booking data. Then a separate document store, linked by `member_id`, is justified.
 
-Limit I know about: `member_note` is not covered by the audit triggers yet. For health data I would add that next
-(one line, same function), but the brief asked for price and booking audit only, so I did not add it unasked.
+Audit: `member_note` changes are audited with the same trigger as prices and bookings (test 13). One trade-off: the
+audit log then holds a copy of the note text, so it needs the same access control as the notes themselves.
 
 ## 4. The improvement beyond the brief
 
@@ -109,6 +112,10 @@ and evidence: NOTES.md, Step 8.
 - Assumed dates are labelled in MODEL.md: every member's first plan starts 2025-01-01 (A5), imported bookings have
   `booked_at` equal to the class time (A4), classes last 60 minutes (A11).
 - "Plan at the time of a booking" uses the class date, because the export has no booking timestamp.
-- There is no payments table, so the database shows which plan and price applied, not what was actually charged.
+- Payments are modelled (`payment`, audited, linked to the member and optionally a booking) but no payment rows are
+  seeded, because the sample data has none. Refunds are not modelled. `payment.member_id` repeats what `booking_id`
+  already implies when a booking is named; I kept it on purpose so a monthly fee with no booking has an owner, and a
+  composite foreign key stops the two disagreeing. That is a deliberate, enforced exception to strict 3NF.
 - The concurrency test is one run on one machine. It shows the lock works, not how it behaves under heavy load.
-- The Java layer has a runnable demo but no automated test suite.
+- The Java layer has a demo and 36 automated checks (`src/test/java/akoma/DaoTest.java`). They need a live database
+  and are not run by a build tool.

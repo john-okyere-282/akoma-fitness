@@ -26,7 +26,8 @@ SELECT b.booking_id,
        p.billing_unit,
        pp.price_ghs                AS plan_price_then,
        ms.recorded_by              AS plan_recorded_by,
-       (p.code IS NULL)            AS needs_review
+       (p.code IS NULL)            AS needs_review,
+       pay.amount_paid_ghs         -- paid against this booking itself (NULL if none; monthly fees are not tied to a class)
   FROM booking b
   JOIN member m         ON m.member_id = b.member_id
   JOIN class_session s  ON s.session_id = b.session_id
@@ -39,7 +40,10 @@ SELECT b.booking_id,
   LEFT JOIN LATERAL (
          SELECT price_ghs FROM plan_price
           WHERE plan_id = p.plan_id AND effective_from <= s.starts_at::date
-          ORDER BY effective_from DESC LIMIT 1) pp ON true;
+          ORDER BY effective_from DESC LIMIT 1) pp ON true
+  LEFT JOIN LATERAL (
+         SELECT sum(amount_ghs) AS amount_paid_ghs FROM payment
+          WHERE booking_id = b.booking_id) pay ON true;
 
 -- ---------------------------------------------------------------------------
 -- 2. Partial index on booking(session_id) for active bookings

@@ -27,6 +27,9 @@ erDiagram
     CLASS_TYPE ||--o{ CLASS_SESSION : "is scheduled as"
     TRAINER ||--o{ CLASS_SESSION : leads
     MEMBER ||--o{ MEMBER_NOTE : "has notes"
+    MEMBER ||--o{ PAYMENT : pays
+    PLAN ||--o{ PAYMENT : "paid under"
+    BOOKING |o--o{ PAYMENT : "may settle"
     AUDIT_LOG }o..o{ PLAN_PRICE : "records changes to"
     AUDIT_LOG }o..o{ BOOKING : "records changes to"
 ```
@@ -85,6 +88,16 @@ erDiagram
         timestamp booked_at
         text status "BOOKED or CANCELLED"
     }
+    PAYMENT {
+        int payment_id PK
+        int member_id FK
+        int plan_id FK
+        int booking_id FK "optional, must be this member's booking"
+        numeric amount_ghs "CHECK > 0"
+        timestamp paid_at
+        text method "CASH, MOBILE_MONEY, CARD, BANK_TRANSFER"
+        text recorded_by
+    }
     MEMBER_NOTE {
         int note_id PK
         int member_id FK
@@ -112,6 +125,9 @@ erDiagram
     CLASS_TYPE ||--o{ CLASS_SESSION : "scheduled as"
     TRAINER ||--o{ CLASS_SESSION : leads
     MEMBER ||--o{ MEMBER_NOTE : has
+    MEMBER ||--o{ PAYMENT : pays
+    PLAN ||--o{ PAYMENT : "paid under"
+    BOOKING |o--o{ PAYMENT : "may settle"
 ```
 
 `AUDIT_LOG` has no foreign keys on purpose. It stores `table_name` and `row_key`, so it keeps the history even after a row is deleted.
@@ -149,7 +165,7 @@ These are my decisions and they are open to challenge at the check-in.
 | A13 | "Last month" | February 2025: 2025-02-01 up to but not including 2025-03-01 | Half-open range avoids losing 28 Feb after 00:00 |
 | A14 | Question 1 says include sessions nobody booked, but every session in the data has a booking | Seed adds one February session with no bookings, marked as added test data | Otherwise the LEFT JOIN logic is never tested |
 | A15 | Question 3 says include members who never booked, but none exist in the data | Seed adds one member with no bookings, marked as added test data | Same reason as A14 |
-| A16 | "Dispute a charge" implies payments, but there is no payment data | No payments table. A booking's plan and price are worked out from `membership` and `plan_price` on the class date | A payments table would be invented data. The history is enough to answer "what was he on" |
+| A16 | "Dispute a charge" implies payments, but there is no payment data | **Revised in step 10:** a `payment` table exists (amount, method, who recorded it, optional booking). No payments are seeded, because there is no real data to load. A booking's plan and price are still worked out from `membership` and `plan_price` on the class date | A dispute needs what was charged as well as what should have been charged. First decision was no table because it would be invented data. The table is structure only, so no data is invented. Open point: refunds (negative amounts) are not modelled |
 | A17 | Trainer names are shown as "Daniel K." | `trainer.full_name` stores that text as given. Trainers are a table | The data has no full names. A trainer teaches several class types, so a table avoids repeating |
 | A18 | Virtual classes: new table, or a column? | Same `class_session` table with `delivery_mode` and `join_url` plus a CHECK | Booking, capacity and trainer rules are identical for virtual. A second table would duplicate every query and constraint |
 | A19 | Phone numbers | Stored as text | A number like `0244332211` loses its leading zero as an integer |

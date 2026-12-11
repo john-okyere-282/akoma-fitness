@@ -173,4 +173,67 @@ BEGIN
     END;
 END $$;
 
+-- Test 13 (positive): changes to a member's health note are audited with who made them.
+DO $$
+DECLARE
+    mid integer;
+    r   audit_log%ROWTYPE;
+BEGIN
+    SELECT member_id INTO mid FROM member WHERE lower(email) = 'esi.q@example.com';
+    PERFORM set_config('app.user', 'Front desk (Esi)', true);
+    UPDATE member_note SET note_text = 'Asthma, keep inhaler nearby. Updated after check-in.' WHERE member_id = mid;
+    SELECT * INTO r FROM audit_log WHERE table_name = 'member_note' ORDER BY audit_id DESC LIMIT 1;
+    IF r.action <> 'UPDATE' OR r.changed_by <> 'Front desk (Esi)'
+       OR r.old_values ->> 'note_text' = r.new_values ->> 'note_text' THEN
+        RAISE EXCEPTION 'FAIL 13: note change not audited correctly: %', r;
+    END IF;
+    RAISE NOTICE 'PASS 13: note change audited (by %)', r.changed_by;
+END $$;
+
+-- Test 14: a payment cannot be attached to another member's booking. Booking 1 is Ama's, so Kwame cannot pay for it.
+DO $$
+BEGIN
+    BEGIN
+        INSERT INTO payment (member_id, plan_id, booking_id, amount_ghs, method, recorded_by)
+        SELECT m.member_id, p.plan_id, 1, 25, 'CASH', 'test'
+          FROM member m, plan p WHERE lower(m.email) = 'kwame.o@example.com' AND p.code = 'PAY_AS_YOU_GO';
+        RAISE EXCEPTION 'FAIL 14: payment attached to another member''s booking was accepted';
+    EXCEPTION WHEN foreign_key_violation THEN
+        RAISE NOTICE 'PASS 14: payment naming someone else''s booking refused';
+    END;
+END $$;
+
+-- Test 15: a zero or negative payment is refused, and a valid payment for Kwame's own booking is accepted, audited,
+-- shown in v_booking_history, and protects that booking from deletion.
+DO $$
+DECLARE
+    paid numeric;
+BEGIN
+    BEGIN
+        INSERT INTO payment (member_id, plan_id, amount_ghs, method, recorded_by)
+        SELECT m.member_id, p.plan_id, 0, 'CASH', 'test'
+          FROM member m, plan p WHERE lower(m.email) = 'kwame.o@example.com' AND p.code = 'MONTHLY';
+        RAISE EXCEPTION 'FAIL 15a: zero payment accepted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+
+    PERFORM set_config('app.user', 'Front desk (Esi)', true);
+    INSERT INTO payment (member_id, plan_id, booking_id, amount_ghs, method, reference, recorded_by)
+    SELECT m.member_id, p.plan_id, 2, 25, 'MOBILE_MONEY', 'MM-0001', 'Front desk (Esi)'
+      FROM member m, plan p WHERE lower(m.email) = 'kwame.o@example.com' AND p.code = 'PAY_AS_YOU_GO';
+
+    SELECT amount_paid_ghs INTO paid FROM v_booking_history WHERE booking_id = 2;
+    IF paid IS DISTINCT FROM 25 THEN RAISE EXCEPTION 'FAIL 15b: view shows paid = %', paid; END IF;
+    IF NOT EXISTS (SELECT 1 FROM audit_log WHERE table_name = 'payment' AND action = 'INSERT' AND changed_by = 'Front desk (Esi)') THEN
+        RAISE EXCEPTION 'FAIL 15c: payment not audited';
+    END IF;
+
+    BEGIN
+        DELETE FROM booking WHERE booking_id = 2;
+        RAISE EXCEPTION 'FAIL 15d: booking with a payment was deleted';
+    EXCEPTION WHEN foreign_key_violation THEN
+        RAISE NOTICE 'PASS 15: payment rules hold (amount > 0, own booking only, audited, visible in the view, booking protected)';
+    END;
+END $$;
+
 ROLLBACK;
