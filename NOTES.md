@@ -156,3 +156,29 @@ Two parts, both tied to something the owner said, not decoration.
   | Java demo | 38 lines of output, 0 "UNEXPECTED" |
   | Concurrency test | only 1 of 2 simultaneous bookings accepted |
 - Things I could not do: test on your own PostgreSQL install (I did not have its password, so everything ran on a separate throwaway server on port 5433), and run the Java layer against PostgreSQL 17 (the README suggests Docker with 17; I tested on 16).
+
+## Step 10: Close the three known gaps
+Gaps listed at the end of Step 9: no payments table, `member_note` not audited, no automated Java tests.
+
+**10a. Payments (`payment` table in `sql/01_schema.sql`).**
+- This reverses my earlier decision A16 (no payments table, because it would be invented data). Reason for the change: a disputed charge needs what was actually paid, not only the plan and price that applied. The table is structure only, so no payment rows are seeded and no data is invented.
+- Columns: member, plan, optional booking, amount (CHECK > 0), method (CHECK list), reference, who recorded it, when.
+- Booking is optional because a monthly fee or a class pack is not tied to one class.
+- Rule: a payment that names a booking must name **that member's** booking. Done with a composite foreign key `(booking_id, member_id)` to `booking`, which needs a `UNIQUE (booking_id, member_id)` on booking. In PostgreSQL a composite foreign key is not checked when `booking_id` is NULL, so monthly fees still work.
+- Normalization note: `member_id` is partly implied by `booking_id` when a booking is named. I kept it on purpose, because payments with no booking still need an owner, and the composite foreign key stops the two from disagreeing. This is a deliberate exception to strict 3NF and is written in DESIGN.md.
+- `ON DELETE RESTRICT` everywhere: money history is never lost. A booking with a payment cannot be deleted.
+- `v_booking_history` gained one column, `amount_paid_ghs`, so a dispute view shows plan, price then, and what was paid.
+- Not modelled: refunds (negative amounts are refused by the CHECK).
+
+**10b. Audit for notes and payments.**
+- Two more triggers using the existing `write_audit` function (no new logic): `audit_member_note` and `audit_payment`.
+- Trade-off: the audit log now holds a copy of note text. Health text is in two tables, so `audit_log` needs the same access control as `member_note`.
+
+**10c. Automated Java tests (`src/test/java/akoma/DaoTest.java`).**
+- Plain Java, no framework (same reason as the earlier cannery project: no dependency to install). Exit code 0 or 1. It creates its own rows, uses a scratch 1-seat session in 2030, and cleans up.
+- 36 checks: member create/read/update/delete, case-insensitive email, missing-row results, duplicate and bad email refused, failed create rolled back, booking CRUD, duplicate booking reported as a duplicate and not as "full", cancel keeps history, full class gives `SessionFullException`, cancel then re-book works, re-activating while full is refused, member with bookings cannot be deleted, two injection strings find nothing and the table is intact, audit records the acting user.
+- Proof the tests can fail: I dropped the capacity trigger on the test database and re-ran. The two capacity checks failed (`a full class refuses a booking...` and `second person is refused`). I then rebuilt the database and got 36 passed, 0 failed.
+- Output saved in `DAO_TEST_OUTPUT.txt`.
+
+**Results after this step (fresh rebuild):** SQL tests 15 passed, 0 failed (new: 13 note audit, 14 payment for someone else's booking refused, 15 payment rules). Java tests 36 passed, 0 failed. `javac -Xlint:all` shows no warnings.
+- Not done, still true: the concurrency test is one run, and the tests need a live database (there is no build tool running them).

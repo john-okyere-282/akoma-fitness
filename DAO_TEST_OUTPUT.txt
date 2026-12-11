@@ -1,0 +1,38 @@
+PASS  member create returns a generated id
+PASS  member read by id returns the same data
+PASS  member read by email ignores letter case
+PASS  member list contains it
+PASS  member update reports true
+PASS  member update is stored
+PASS  phone keeps its leading zero
+PASS  member delete reports true
+PASS  deleted member is gone
+PASS  deleting a missing member reports false
+PASS  updating a missing member reports false
+PASS  update without an id is rejected
+PASS  same email in capitals is refused
+PASS  a refused create leaves nothing behind (rolled back)
+PASS  member with a bad email is refused
+PASS  booking create returns BOOKED with an id
+PASS  booking read by id
+PASS  member's booking list has it
+PASS  booking the same session twice is refused (duplicate, not 'full')
+PASS  cancel reports true
+PASS  cancelled row is kept as history
+PASS  re-booking sets BOOKED again
+PASS  status update on a missing booking reports false
+PASS  member with bookings cannot be deleted
+PASS  booking delete reports true
+PASS  deleted booking is gone
+PASS  member can be deleted once nothing depends on it
+PASS  a full class refuses a booking with SessionFullException
+PASS  first person takes the only seat
+PASS  second person is refused
+PASS  after a cancellation the seat can be re-booked
+PASS  re-activating the cancelled booking is refused while the seat is taken
+PASS  injection text in a lookup finds nothing
+PASS  injection text with DROP does not run
+PASS  member table is untouched afterwards
+PASS  audit log recorded this test's bookings under the acting user's name
+
+36 passed, 0 failed

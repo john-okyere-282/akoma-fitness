@@ -10,10 +10,11 @@ questions, makes an overbooked class impossible, and keeps the history of plans,
 | ERDs (conceptual and logical) and ambiguity log | [MODEL.md](MODEL.md) |
 | Schema (DDL, 3NF, keys, constraints, triggers) | [sql/01_schema.sql](sql/01_schema.sql) |
 | Seed data (generated from `data/*.csv`) | [sql/02_seed.sql](sql/02_seed.sql), generator in [tools/generate_seed.ps1](tools/generate_seed.ps1) |
-| Proof the rules hold (12 tests) | [sql/03_constraint_tests.sql](sql/03_constraint_tests.sql), [tools/concurrency_test.ps1](tools/concurrency_test.ps1) |
+| Proof the rules hold (15 SQL tests) | [sql/03_constraint_tests.sql](sql/03_constraint_tests.sql), [tools/concurrency_test.ps1](tools/concurrency_test.ps1) |
 | SQL answers to the business questions | [sql/04_queries.sql](sql/04_queries.sql) |
 | Improvement: dispute-ready view and index | [sql/05_improvement.sql](sql/05_improvement.sql), benchmark in [tools/](tools/index_benchmark_results.txt) |
 | Java data-access layer (JDBC) | [src/main/java/akoma](src/main/java/akoma), output in [DEMO_OUTPUT.txt](DEMO_OUTPUT.txt) |
+| Java automated tests (36 checks) | [src/test/java/akoma/DaoTest.java](src/test/java/akoma/DaoTest.java), output in [DAO_TEST_OUTPUT.txt](DAO_TEST_OUTPUT.txt) |
 | Design rationale | [DESIGN.md](DESIGN.md) |
 | Step-by-step build log | [NOTES.md](NOTES.md) |
 | The original brief data and questions | [BUSINESS_QUESTIONS.md](BUSINESS_QUESTIONS.md), [data/](data/) |
@@ -24,7 +25,7 @@ Needs PostgreSQL 14 or newer (built and tested on 16) with the `btree_gist` exte
 Java 17 or newer (tested on 21), and PowerShell for the helper scripts.
 
 ```powershell
-# 1. Create an empty database and load everything (schema, seed, improvement), then run the 12 tests.
+# 1. Create an empty database and load everything (schema, seed, improvement), then run the 15 SQL tests.
 #    Set PGPASSWORD first if your server asks for a password. This DROPS and recreates the database.
 $env:PGPASSWORD = "<your postgres password>"
 powershell -File tools/rebuild_db.ps1 -Port 5432 -User postgres -Database akoma_fitness
@@ -40,6 +41,10 @@ $env:AKOMA_DB_URL = "jdbc:postgresql://localhost:5432/akoma_fitness"
 $env:AKOMA_DB_USER = "postgres"
 $env:AKOMA_DB_PASSWORD = "<your postgres password>"
 java -cp "out;lib/postgresql-42.7.4.jar" akoma.Demo
+
+# 4. Run the automated Java tests (same environment variables, database loaded as in step 1).
+javac -d out -cp lib/postgresql-42.7.4.jar (Get-ChildItem -Recurse src -Filter *.java).FullName
+java -cp "out;lib/postgresql-42.7.4.jar" akoma.DaoTest
 ```
 
 Without PowerShell, run the files in order with `psql -f`: `01_schema.sql`, `02_seed.sql`, `05_improvement.sql`, then
