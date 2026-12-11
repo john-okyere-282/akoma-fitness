@@ -157,7 +157,7 @@ BEGIN
 
     IF taken >= cap THEN
         RAISE EXCEPTION 'Session % is full (% of % spots taken)', NEW.session_id, taken, cap
-            USING ERRCODE = 'check_violation';
+            USING ERRCODE = 'check_violation', CONSTRAINT = 'session_capacity';   -- named so the Java layer can recognise it
     END IF;
     RETURN NEW;
 END $$;
@@ -175,7 +175,7 @@ BEGIN
     SELECT count(*) INTO taken FROM booking WHERE session_id = NEW.session_id AND status = 'BOOKED';
     IF NEW.capacity < taken THEN
         RAISE EXCEPTION 'Cannot set capacity of session % to %: % spots already booked',
-            NEW.session_id, NEW.capacity, taken USING ERRCODE = 'check_violation';
+            NEW.session_id, NEW.capacity, taken USING ERRCODE = 'check_violation', CONSTRAINT = 'session_capacity';
     END IF;
     RETURN NEW;
 END $$;
