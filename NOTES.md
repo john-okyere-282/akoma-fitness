@@ -90,3 +90,17 @@ Findings:
 - Concurrency: the capacity trigger locks the session row (`FOR UPDATE`). Test: a 1-seat session, two people book at the same moment, the first holds its transaction open for 3 seconds. The second waits, then is refused with "Session 1 is full (1 of 1 spots taken)". One booking is held, not two.
 - Honest limit: the concurrency script was run once on the throwaway server. It shows the lock works; it is not a load test.
 - Run it yourself: `powershell -File tools/concurrency_test.ps1 -Port 5432 -User postgres` (needs your own password in `PGPASSWORD`).
+
+## Step 6: SQL answers (`sql/04_queries.sql`)
+- Each query has a one-line note on what it does, plus a note on the join, because the join is where these questions go wrong.
+- I checked each result against the raw CSV with a separate PowerShell calculation, not only by reading the output.
+- Q1 (fullness): 20 February sessions. Strength 7 Feb is 8 of 8 = 100%. The extra empty Yoga session (28 Feb) shows 0 booked, 0.0%.
+  - Join: `LEFT JOIN booking ... AND b.status = 'BOOKED'` with the status test in `ON`. In `WHERE` it would turn the LEFT JOIN into an inner join and drop the empty session.
+- Q2 (trainers): Comfort A. 44, Daniel K. 27, Priscilla O. 20 (total 91). Matches the CSV count after removing bookings 94 and 95 and the January class.
+  - `rank()` so ties share a rank. The February date filter is in the `ON` of the session join so a trainer with no February classes still appears with 0.
+- Q3 (stopped coming): Kojo Anane and Abena Osei (last class 2025-01-20, lapsed) and Adwoa Tetteh (never booked). The CSV agrees: 9 of the 11 original members booked since 29 January.
+  - `NOT EXISTS` is the safe pattern: it keeps members with no rows at all, and `NOT IN` would break on NULLs.
+- Q4 (Kwame, disputed charge): 10 bookings. The 4 up to 7 Feb show PAY_AS_YOU_GO at 25.00, the 6 from 10 Feb show MONTHLY at 200.00. The CSV wrongly showed MONTHLY on all of them, which is the point of the plan history table. Also shows the price in force that day.
+  - Booking 95 (duplicate) is not there, because it was never loaded.
+- Q5 (plan on a date): Yaa Boateng on 2025-02-01 is MONTHLY (2025-01-01 to 2025-02-14, her change to CLASS_PACK is on 14 Feb).
+- Assumptions used: today is 2025-02-28, window for Q3 is 29 Jan to 28 Feb on the class date, cancelled bookings do not count (A10, A12, A13).
