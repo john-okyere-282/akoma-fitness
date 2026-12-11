@@ -21,3 +21,15 @@ Findings:
 - Not in the data at all: when a booking was made, cancellations, session length, rooms, payments, who edited a price.
   These are decisions for the ambiguity log, not things to guess silently.
 - Result: 20 sessions, 11 members, 3 trainers, 5 class types, 3 plans, 1 overbooked session, 1 duplicate booking.
+
+## Step 2: MODEL.md (conceptual ERD, logical ERD, ambiguity log)
+- Why before DDL: the README requires it, and a wrong modelling choice is cheapest to fix on paper.
+- Format: Mermaid `erDiagram` blocks inside MODEL.md. GitHub draws them, so no image file is needed and the diagram stays in version control.
+- Main decisions (full list of 20 in the ambiguity log):
+  - Class type and class session are separate tables, because capacity, trainer and time belong to the occurrence.
+  - Plan history is a table of date ranges (`membership`), and prices have their own history (`plan_price`).
+  - Notes stay in the relational database as `member_note` (my call, to defend at the review).
+  - Virtual classes are a `delivery_mode` column with a CHECK, not a new table.
+  - `audit_log` has no foreign keys so history survives deletes.
+- Each "must never happen" rule has a named mechanism in section 4 of MODEL.md. They are built in later steps.
+- Next: stop and get the reviewer's reaction to the ERD before writing any schema.
