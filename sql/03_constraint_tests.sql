@@ -154,4 +154,23 @@ BEGIN
     RAISE NOTICE 'PASS 11: price change audited (by %, % -> %)', r.changed_by, r.old_values ->> 'price_ghs', r.new_values ->> 'price_ghs';
 END $$;
 
+-- Test 12 (positive): virtual classes work with no schema change. Same table, same capacity rule, same booking.
+DO $$
+DECLARE
+    sid integer;
+BEGIN
+    INSERT INTO class_session (class_type_id, trainer_id, starts_at, capacity, delivery_mode, join_url)
+    SELECT ct.class_type_id, t.trainer_id, '2025-03-05 19:00', 1, 'VIRTUAL', 'https://meet.example.com/yoga-online'
+      FROM class_type ct, trainer t WHERE ct.name = 'Yoga' AND t.full_name = 'Comfort A.'
+    RETURNING session_id INTO sid;
+
+    INSERT INTO booking (member_id, session_id) SELECT member_id, sid FROM member WHERE lower(email) = 'ama.d@example.com';
+    BEGIN
+        INSERT INTO booking (member_id, session_id) SELECT member_id, sid FROM member WHERE lower(email) = 'yaw.a@example.com';
+        RAISE EXCEPTION 'FAIL 12: second booking in a 1-seat virtual class was accepted';
+    EXCEPTION WHEN check_violation THEN
+        RAISE NOTICE 'PASS 12: virtual class accepted with a join link, and its capacity is enforced like any other';
+    END;
+END $$;
+
 ROLLBACK;

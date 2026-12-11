@@ -141,3 +141,18 @@ Two parts, both tied to something the owner said, not decoration.
 - Honest limit: one run on one machine, so the exact numbers will vary. The size of the gap is what matters.
 - Scratch database `akoma_perf` was dropped after the run.
 - `tools/rebuild_db.ps1` now also applies this script.
+
+## Step 9: Design rationale, README and final verification
+- `DESIGN.md`: modelling and 3NF decisions, how virtual classes fit without a rebuild, the notes recommendation (keep in PostgreSQL, with the conditions that would change my answer), the improvement, and known limits.
+- Virtual-class claim is tested, not just argued: test 12 adds a virtual class with a join link and shows the same capacity rule refusing the second booking in a 1-seat virtual class. Total is now 12 tests.
+- `README.md` rewritten as the entry point: where each deliverable is, how to run it, and the data decisions.
+- Final check on a freshly rebuilt database:
+  | Check | Result |
+  |-------|--------|
+  | Schema, seed, improvement scripts | all exit 0 |
+  | Constraint tests | 12 passed, 0 failed |
+  | `sql/04_queries.sql` | runs with exit 0 |
+  | Java compile with `-Xlint:all` | no warnings, 12 classes |
+  | Java demo | 38 lines of output, 0 "UNEXPECTED" |
+  | Concurrency test | only 1 of 2 simultaneous bookings accepted |
+- Things I could not do: test on your own PostgreSQL install (I did not have its password, so everything ran on a separate throwaway server on port 5433), and run the Java layer against PostgreSQL 17 (the README suggests Docker with 17; I tested on 16).

@@ -1,40 +1,62 @@
-# Akoma Fitness Studio: Data and Business Questions
+# Akoma Fitness Studio: database foundation
 
-Starter materials for the **Database Fundamentals** applied lab. Read the lab brief
-alongside these files; it explains the business and how your work is assessed.
-There is no starter code: you design and build the database from the brief.
+Database Fundamentals applied lab. A PostgreSQL database for a fitness studio that can answer the owner's
+questions, makes an overbooked class impossible, and keeps the history of plans, prices and bookings.
 
-## What you are given
+## Where everything is
 
-- `data/class_bookings.csv`, `data/plans.csv`, `data/plan_changes.csv`: today's records.
-- `BUSINESS_QUESTIONS.md`: the questions your database and SQL must answer, and the
-  rule it must enforce. Your schema and queries are checked against it.
+| Deliverable | File |
+|-------------|------|
+| ERDs (conceptual and logical) and ambiguity log | [MODEL.md](MODEL.md) |
+| Schema (DDL, 3NF, keys, constraints, triggers) | [sql/01_schema.sql](sql/01_schema.sql) |
+| Seed data (generated from `data/*.csv`) | [sql/02_seed.sql](sql/02_seed.sql), generator in [tools/generate_seed.ps1](tools/generate_seed.ps1) |
+| Proof the rules hold (12 tests) | [sql/03_constraint_tests.sql](sql/03_constraint_tests.sql), [tools/concurrency_test.ps1](tools/concurrency_test.ps1) |
+| SQL answers to the business questions | [sql/04_queries.sql](sql/04_queries.sql) |
+| Improvement: dispute-ready view and index | [sql/05_improvement.sql](sql/05_improvement.sql), benchmark in [tools/](tools/index_benchmark_results.txt) |
+| Java data-access layer (JDBC) | [src/main/java/akoma](src/main/java/akoma), output in [DEMO_OUTPUT.txt](DEMO_OUTPUT.txt) |
+| Design rationale | [DESIGN.md](DESIGN.md) |
+| Step-by-step build log | [NOTES.md](NOTES.md) |
+| The original brief data and questions | [BUSINESS_QUESTIONS.md](BUSINESS_QUESTIONS.md), [data/](data/) |
 
-The files are exports from how the business keeps its records today. They are messy
-on purpose. Read them before you design anything: they show what goes wrong when the
-data lives this way.
+## Run it
 
-## Setting up PostgreSQL
+Needs PostgreSQL 14 or newer (built and tested on 16) with the `btree_gist` extension (ships with PostgreSQL),
+Java 17 or newer (tested on 21), and PowerShell for the helper scripts.
 
-The lab uses **PostgreSQL**. The quickest setup is Docker:
+```powershell
+# 1. Create an empty database and load everything (schema, seed, improvement), then run the 12 tests.
+#    Set PGPASSWORD first if your server asks for a password. This DROPS and recreates the database.
+$env:PGPASSWORD = "<your postgres password>"
+powershell -File tools/rebuild_db.ps1 -Port 5432 -User postgres -Database akoma_fitness
 
-```bash
-docker run --name labdb -e POSTGRES_PASSWORD=lab -p 5432:5432 -d postgres:17
+# 2. See the answers to the five business questions.
+psql -U postgres -d akoma_fitness -f sql/04_queries.sql
+
+# 3. Build and run the Java demo.
+New-Item -ItemType Directory -Force lib | Out-Null
+Invoke-WebRequest https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.4/postgresql-42.7.4.jar -OutFile lib/postgresql-42.7.4.jar
+javac -d out -cp lib/postgresql-42.7.4.jar (Get-ChildItem -Recurse src/main/java -Filter *.java).FullName
+$env:AKOMA_DB_URL = "jdbc:postgresql://localhost:5432/akoma_fitness"
+$env:AKOMA_DB_USER = "postgres"
+$env:AKOMA_DB_PASSWORD = "<your postgres password>"
+java -cp "out;lib/postgresql-42.7.4.jar" akoma.Demo
 ```
 
-Then connect with any client (psql, IntelliJ's database tool, DBeaver) to
-`localhost:5432`, user `postgres`, password `lab`. Load the CSV files with your
-client's import tool or with `\copy` in psql.
+Without PowerShell, run the files in order with `psql -f`: `01_schema.sql`, `02_seed.sql`, `05_improvement.sql`, then
+`03_constraint_tests.sql` and `04_queries.sql`.
 
-## What you hand in
+## The rule the database enforces
 
-See the lab brief for the full list. In short:
+A class can never be booked past its capacity. The sample data contained one that was
+(Strength, 2025-02-07 12:00: 9 bookings in 8 seats). The 9th booking is not loaded, and the database refuses it:
 
-1. **MODEL.md**, committed before you write any schema: your draft ERD and your
-   ambiguity log. Your reviewer reads it, and when it was committed, in the live review.
-2. Your schema (DDL) and seed-data scripts. Your constraints must make an overbooked class impossible.
-3. Your SQL answers to every question in `BUSINESS_QUESTIONS.md`, each with a one-line note.
-4. A Java data-access layer over JDBC for two of your entities, with full create, read,
-   update and delete and a small runnable demo. Every query must use parameters: never
-   build SQL by pasting values into a string.
-5. Your design rationale and one improvement beyond the brief.
+```
+Session 18 is full (8 of 8 spots taken)
+```
+
+## Data decisions to know about
+
+Two rows of `data/class_bookings.csv` are deliberately not loaded: booking 94 (the 9th seat) and booking 95 (a
+duplicate of booking 6 with the email in capitals). Two rows of test data were added so the "include members with
+no activity" questions can be checked: a member who never booked and a session nobody booked. Both are marked in
+the seed file. Details and reasons: [MODEL.md](MODEL.md) section 5.
