@@ -1,4 +1,4 @@
-# MODEL.md: Akoma Fitness Studio data model (modelling check-in)
+﻿# MODEL.md: Akoma Fitness Studio data model (modelling check-in)
 
 Status: draft for reviewer check-in. Committed **before any schema (DDL) is written**.
 
@@ -137,11 +137,11 @@ These are my decisions and they are open to challenge at the check-in.
 | A1 | "Class" can mean a type (Yoga) or one scheduled occurrence (Yoga on 5 Feb at 18:00) | Two tables: `class_type` and `class_session` | Bookings, capacity and trainer belong to the occurrence, not the type. Mixing them repeats data (3NF) |
 | A2 | Which booking is the 9th in the overbooked Strength session? The export has no booking time | Load bookings 86 to 93 (first 8 by id). Booking 94 (Esi Quaye) is **not loaded** and is used to prove the trigger rejects it | Cannot be loaded without breaking the rule. Staff must decide whether Esi gets a spot elsewhere. Flag it, do not hide it |
 | A3 | Booking 95 is the same member and class as booking 6, with the email in capitals | Treat as a duplicate. Not loaded. Email is unique ignoring case | A person has one booking per session. A case difference should not create a second person |
-| A4 | The export has no booking timestamp, only the class time | `booked_at` exists for new bookings. For history, "plan at booking" is the plan on the **class date** | The only date the data has. Documented so the reviewer knows the limit |
-| A5 | When did each member's first plan start? Only 3 changes are logged | `joined_on` is the date of the member's first booking in the data (or earlier if known). The first membership row starts there. The plan before a logged change comes from `old_plan` | Without a start date there is no range. Using the first booking is the earliest date the data supports |
+| A4 | The export has no booking timestamp, only the class time | `booked_at` is recorded for new bookings. Imported rows get `booked_at` = class time. "Plan at booking" is the plan on the **class date** | The only date the data has. Documented so the reviewer knows the limit |
+| A5 | When did each member's first plan start? Only 3 changes are logged | Every original member gets `joined_on = 2025-01-01`, the start of the data window. The first membership row starts there. The plan before a logged change comes from `old_plan` | Akosua's change is dated 2025-01-25, before her first booking (2025-02-03), so "first booking date" would leave her old plan with no period. One clear start date for everyone is simpler and is labelled as an assumption |
 | A6 | Plan history for members with no logged change | One membership row from `joined_on` to open-ended, on their `current_plan` | The export shows the current plan, and no change means it never changed |
 | A7 | Does a plan change take effect on `changed_on` or the day after? | Takes effect **on** `changed_on` (new plan from that date, inclusive) | Simple rule, one date, no gaps or overlaps. Example: Kwame is MONTHLY from 2025-02-10 |
-| A8 | Price history: the brief says a price changes, but `plans.csv` has only the current price | `plan_price` with `effective_from`. Seed has one price per plan from the earliest date in the data | Charge disputes need the price at the time. Only one price is known, so no history is invented |
+| A8 | Price history: the brief says a price changes, but `plans.csv` has only the current price | `plan_price` with `effective_from`. Seed has one price per plan, effective 2025-01-01 | Charge disputes need the price at the time. Only one price is known, so no history is invented |
 | A9 | Who made a plan change: "Front desk (Esi)" and "Owner" are free text | Stored as text in `recorded_by` | There is no staff or user table in the brief. A staff table would be speculation (YAGNI) |
 | A10 | Cancellations and attendance are not in the data | `status` BOOKED or CANCELLED. Cancelled rows are kept. Cancelled bookings do not count toward capacity or "booked" figures | History is never lost, and a cancelled spot can be reused. No "attended" status because nothing records attendance |
 | A11 | Session length and rooms are not given | `duration_minutes` defaults to 60. No room table | The trainer clash rule needs a length. Rooms are not in the data, so a room table would be invented. Revisit if the owner has several rooms |
@@ -158,5 +158,5 @@ These are my decisions and they are open to challenge at the check-in.
 ## 6. Questions for the reviewer
 
 1. Is A2 acceptable, leaving booking 94 out of the seed instead of cancelling a booking I cannot judge?
-2. Is A5 acceptable, using the first booking date as the start of a member's first plan?
+2. Is A5 acceptable, assuming every member's first plan started on 2025-01-01?
 3. Is A20 (notes in the relational database) a reasonable call for this business?

@@ -57,3 +57,16 @@ Findings:
   - `ON UPDATE` is left at the default: keys are generated numbers that never change.
 - Why a trigger for capacity and not a CHECK: a CHECK sees only its own row, and capacity needs a count of other rows. The `FOR UPDATE` lock is what stops two staff booking the last spot at once (shown in step 5).
 - Why a booking is never deleted: cancel sets status to CANCELLED and keeps the row, so the history is intact and the audit log records who did it.
+
+## Step 4: Seed data (`tools/generate_seed.ps1` -> `sql/02_seed.sql`)
+- Why a generator: 93 bookings by hand would have typos. The script reads the CSVs and writes plain SQL, and the SQL is committed, so anyone can load it with `psql -f` without PowerShell.
+- Keys in the seed are looked up by natural values (email, class name, start time), not typed numbers, so a reader can check each row.
+- Not loaded on purpose: booking 94 (the 9th seat, A2) and booking 95 (case-variant duplicate, A3). Original booking ids are kept for the other 93 so they trace back to the CSV; the sequence continues from 95.
+- Added test data, each marked in the file: member Adwoa Tetteh (never booked, A15) and a Yoga session on 2025-02-28 18:00 (nobody booked, A14).
+- Assumptions changed while building this, and MODEL.md was updated to match:
+  - A5: `joined_on = 2025-01-01` for the original members. My first idea (first booking date) failed for Akosua, whose plan change is dated 2025-01-25, before her first booking.
+  - A4: imported bookings get `booked_at` = class time.
+  - A8: the single price per plan is effective from 2025-01-01.
+- Result after loading: 12 members, 15 membership rows (12 + 3 logged changes), 21 sessions, 93 bookings, 6 notes, 3 plan prices.
+- The audit log has 111 rows (3 prices + 15 memberships + 93 bookings), all with `changed_by = 'seed script'`. This shows the audit triggers work on a bulk load.
+- The full Strength session (86 to 93, 8 of 8) loaded without error, so the capacity trigger accepts a full house and only refuses the next one.
