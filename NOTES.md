@@ -104,3 +104,19 @@ Findings:
   - Booking 95 (duplicate) is not there, because it was never loaded.
 - Q5 (plan on a date): Yaa Boateng on 2025-02-01 is MONTHLY (2025-01-01 to 2025-02-14, her change to CLASS_PACK is on 14 Feb).
 - Assumptions used: today is 2025-02-28, window for Q3 is 29 Jan to 28 Feb on the class date, cancelled bookings do not count (A10, A12, A13).
+
+## Step 7: Java data-access layer over JDBC (`src/main/java/akoma`)
+- Entities: **Member** and **Booking** (full create, read, update, delete each). Member is a plain table. Booking shows the capacity rule reaching Java.
+- Structure:
+  - `db/Database`: opens a connection and runs work in one transaction. Commit on success, rollback on any failure, connection always closed by try-with-resources. Settings come from environment variables (`AKOMA_DB_URL`, `AKOMA_DB_USER`, `AKOMA_DB_PASSWORD`), so no password is in code.
+  - `dao/MemberDao` and `dao/BookingDao`: one method per operation, each a `PreparedStatement` with `?` placeholders. No value is ever pasted into SQL text. The only strings built in code are fixed column lists.
+  - `model`: Java records (`Member`, `Booking`) and a `BookingStatus` enum that matches the CHECK.
+  - `Demo`: runnable walk-through. Output is saved in `DEMO_OUTPUT.txt`.
+- Decision: **Java does not check capacity.** The trigger does, and Java only translates the error into `SessionFullException`. A check in Java could be skipped by any other program that talks to the database, which is what the brief said must not be left to the application.
+- How Java knows the error is "class full": the trigger raises it with `CONSTRAINT = 'session_capacity'`, and the layer reads that name from the driver (`getServerErrorMessage().getConstraint()`). I did not match on message text, because that breaks if someone rewords the message. This needed a small change to the schema (committed as "Name the capacity constraint").
+- Audit: `set_config('app.user', ?, true)` runs at the start of every transaction, so the audit trigger records the staff name (here `Demo (front desk)`). `true` means the setting lasts for that transaction only.
+- Decision: delete exists because the brief asks for full CRUD. The normal way to undo a booking is `updateStatus(CANCELLED)`. Deleting a member who has history is refused by the database, which the demo shows.
+- Demo results (10 steps): create; read by id and by email in capitals; update phone; book the empty session; cancel and re-book; booking the full class refused with `SessionFullException`; member delete refused (foreign key); `x' OR '1'='1` finds nothing; delete booking then member; audit rows listed.
+- Build and run on Windows (after `tools/rebuild_db.ps1`): download the driver once, compile with `javac -d out -cp lib\postgresql-42.7.4.jar` over all files in `src\main\java`, run `java -cp "out;lib\postgresql-42.7.4.jar" akoma.Demo`. Full commands go in the README. `lib/` and `out/` are not committed.
+- Compiled with `-Xlint:all`: no warnings (I added `serialVersionUID` to the exceptions).
+- Not covered: automated Java tests (the demo is the check). Member changes are not audited, because the brief asks for price and booking changes.

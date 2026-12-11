@@ -1,4 +1,4 @@
-﻿# MODEL.md: Akoma Fitness Studio data model (modelling check-in)
+# MODEL.md: Akoma Fitness Studio data model (modelling check-in)
 
 Status: draft for reviewer check-in. Committed **before any schema (DDL) is written**.
 
