@@ -33,3 +33,27 @@ Findings:
   - `audit_log` has no foreign keys so history survives deletes.
 - Each "must never happen" rule has a named mechanism in section 4 of MODEL.md. They are built in later steps.
 - Next: stop and get the reviewer's reaction to the ERD before writing any schema.
+
+## Step 3: Physical schema (sql/01_schema.sql)
+- Test setup: you did not know the PostgreSQL password on this machine, so I did not touch your installed server. I started a **separate throwaway server on port 5433** from a temp folder (`initdb` with trust login). Your own PostgreSQL is untouched. To run the schema yourself on any empty database: `psql -d akoma_fitness -f sql/01_schema.sql`.
+- Result: the script runs with `ON_ERROR_STOP` and creates 10 tables.
+- 3NF in one line per table: every column depends on the key, the whole key, and nothing but the key.
+  - member, trainer, class_type, plan: facts about one thing each, so they are no longer repeated on 95 rows.
+  - class_session: time, trainer, capacity, mode belong to the occurrence. `ends_at` is a generated column, so it cannot disagree with start and duration.
+  - plan_price: key is (plan, effective_from), price depends on both.
+- Rules made true by the database (not the app):
+  | Rule | How |
+  |------|-----|
+  | Never over capacity | `booking_capacity` trigger locks the session row, counts BOOKED rows, raises `check_violation` when full. A second trigger stops lowering capacity below bookings held |
+  | One booking per member per session | `UNIQUE (member_id, session_id)` |
+  | Trainer not in two places | `EXCLUDE USING gist (trainer_id WITH =, tsrange(starts_at, ends_at) WITH &&)` |
+  | One plan at a time | `EXCLUDE USING gist (member_id WITH =, daterange(valid_from, valid_to, '[)') WITH &&)` |
+  | Virtual class has a link | `session_mode_matches_link` CHECK |
+  | Same email in other case | unique index on `lower(email)` |
+  | History cannot be edited | audit triggers on booking, membership, plan_price, and `audit_log` rejects UPDATE/DELETE |
+- Delete rules (each is a business decision):
+  - `ON DELETE RESTRICT` for everything that is history (booking, membership, plan_price, class_session): the brief says history is never lost, so you cannot delete a member, plan, trainer or session that has records. The database refuses.
+  - `ON DELETE CASCADE` only for `member_note`: a note about a member has no meaning without them.
+  - `ON UPDATE` is left at the default: keys are generated numbers that never change.
+- Why a trigger for capacity and not a CHECK: a CHECK sees only its own row, and capacity needs a count of other rows. The `FOR UPDATE` lock is what stops two staff booking the last spot at once (shown in step 5).
+- Why a booking is never deleted: cancel sets status to CANCELLED and keeps the row, so the history is intact and the audit log records who did it.
