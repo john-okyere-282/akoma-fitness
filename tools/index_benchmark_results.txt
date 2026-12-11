@@ -1,0 +1,6 @@
+ bookings_loaded 
+          200000
+=== WITHOUT the index: 500 bookings ===
+Time: 26490.180 ms (00:26.490)
+=== WITH the index: 500 bookings ===
+Time: 145.230 ms

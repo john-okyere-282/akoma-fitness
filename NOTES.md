@@ -120,3 +120,24 @@ Findings:
 - Build and run on Windows (after `tools/rebuild_db.ps1`): download the driver once, compile with `javac -d out -cp lib\postgresql-42.7.4.jar` over all files in `src\main\java`, run `java -cp "out;lib\postgresql-42.7.4.jar" akoma.Demo`. Full commands go in the README. `lib/` and `out/` are not committed.
 - Compiled with `-Xlint:all`: no warnings (I added `serialVersionUID` to the exceptions).
 - Not covered: automated Java tests (the demo is the check). Member changes are not audited, because the brief asks for price and booking changes.
+
+## Step 8: Improvement beyond the brief (`sql/05_improvement.sql`)
+Two parts, both tied to something the owner said, not decoration.
+
+**8a. View `v_booking_history` (dispute-ready history).**
+- Business problem in the brief: "when a member disputes a charge or a booking, staff cannot reconstruct what actually happened."
+- Question 4 answers this for one member, but only if someone writes a five-table join with date-range logic. The view does that once. Staff run `SELECT * FROM v_booking_history WHERE member_email = '...'` and see class, trainer, time, status, the plan on the class date, that plan's price then, and who recorded the plan.
+- Design choice: the plan and price joins are LEFT JOINs. A booking is never hidden from a dispute. If no plan covers the class date, `plan_code` is NULL and `needs_review` is true, so a data gap is visible instead of a booking silently disappearing.
+- Check: for Kwame it returns the same 10 rows as Question 4 (4 on PAY_AS_YOU_GO at 25.00, then 6 on MONTHLY at 200.00). The view returns 93 rows for 93 bookings (no duplicates from the joins), 0 needing review.
+
+**8b. Partial index `booking_active_by_session`.**
+- Business problem: the capacity trigger counts the BOOKED rows of one session on every booking, while the session row is locked. Without an index it reads the whole booking table, so booking slows down as history grows, and everyone booking the same class queues behind it.
+- Measured on a scratch database (`tools/index_benchmark.sql`, results in `tools/index_benchmark_results.txt`): 200,000 existing bookings, 500 new bookings.
+  | | Time for 500 bookings | Per booking |
+  |---|---|---|
+  | No index | 26,490 ms | about 53 ms |
+  | With index | 145 ms | about 0.3 ms |
+- That is about 180 times faster. The studio does not have 200,000 bookings today, so this is about staying fast as history grows. The index only covers BOOKED rows because the trigger counts only those, so it stays small.
+- Honest limit: one run on one machine, so the exact numbers will vary. The size of the gap is what matters.
+- Scratch database `akoma_perf` was dropped after the run.
+- `tools/rebuild_db.ps1` now also applies this script.

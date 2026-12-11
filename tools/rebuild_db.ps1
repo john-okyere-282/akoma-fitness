@@ -15,6 +15,8 @@ $base = @('-U', $User, '-h', $HostName, '-p', $Port, '-X', '-q')
 "schema: exit $LASTEXITCODE"
 & $Psql @base -d $Database -v ON_ERROR_STOP=1 -f sql\02_seed.sql 2>&1 | Out-Null
 "seed:   exit $LASTEXITCODE"
+& $Psql @base -d $Database -v ON_ERROR_STOP=1 -f sql\05_improvement.sql 2>&1 | Out-Null
+"improvement (view + index): exit $LASTEXITCODE"
 $out = & $Psql @base -d $Database -f sql\03_constraint_tests.sql 2>&1 | Out-String
 $lines = $out -split "`n" | Where-Object { $_ -match 'PASS|FAIL' } | ForEach-Object { ($_ -replace '^.*NOTICE:\s*', '').Trim() }
 $lines
