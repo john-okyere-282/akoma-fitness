@@ -70,3 +70,23 @@ Findings:
 - Result after loading: 12 members, 15 membership rows (12 + 3 logged changes), 21 sessions, 93 bookings, 6 notes, 3 plan prices.
 - The audit log has 111 rows (3 prices + 15 memberships + 93 bookings), all with `changed_by = 'seed script'`. This shows the audit triggers work on a bulk load.
 - The full Strength session (86 to 93, 8 of 8) loaded without error, so the capacity trigger accepts a full house and only refuses the next one.
+
+## Step 5: Prove the rules (`sql/03_constraint_tests.sql` and `tools/concurrency_test.ps1`)
+- Why: a rule is only real if you have watched the database refuse the bad input. Each test tries the forbidden thing and prints PASS only when the right error type comes back. The script runs in a transaction and rolls back, so it leaves no data behind.
+- Result: 11 of 11 PASS.
+  | # | Tried | Refused by |
+  |---|-------|-----------|
+  | 1 | 9th booking in the 8-seat Strength class (the overbooking in the data) | capacity trigger: "Session 18 is full (8 of 8 spots taken)" |
+  | 2 | Kwame booking the same Pilates session again (booking 95) | UNIQUE (member_id, session_id) |
+  | 3 | Member with email in capitals | unique index on lower(email) |
+  | 4 | Daniel K. teaching two overlapping sessions | trainer EXCLUDE constraint |
+  | 5 | Kwame on two plans on the same day | membership EXCLUDE constraint |
+  | 6 | Virtual class with no join link | session_mode_matches_link CHECK |
+  | 7 | Lowering capacity to 5 with 8 booked | second capacity trigger |
+  | 8 | Deleting a member who has history | ON DELETE RESTRICT |
+  | 9 | Deleting audit rows | append-only trigger |
+  | 10 | (should succeed) cancel one booking, re-book that spot | works, back to 8 of 8 |
+  | 11 | (should succeed) price change as Owner | audit row has changed_by Owner, 220 to 230 |
+- Concurrency: the capacity trigger locks the session row (`FOR UPDATE`). Test: a 1-seat session, two people book at the same moment, the first holds its transaction open for 3 seconds. The second waits, then is refused with "Session 1 is full (1 of 1 spots taken)". One booking is held, not two.
+- Honest limit: the concurrency script was run once on the throwaway server. It shows the lock works; it is not a load test.
+- Run it yourself: `powershell -File tools/concurrency_test.ps1 -Port 5432 -User postgres` (needs your own password in `PGPASSWORD`).
