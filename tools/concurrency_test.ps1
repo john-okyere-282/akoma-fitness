@@ -3,12 +3,15 @@
 #   powershell -File tools/concurrency_test.ps1 -Port 5433 -User postgres
 # It creates a scratch database "akoma_conc", loads only the schema, and drops it afterwards.
 param(
-    [string]$Psql = 'C:\Program Files\PostgreSQL\16\bin\psql.exe',
+    [string]$Psql = 'psql',
     [string]$HostName = 'localhost',
     [int]$Port = 5432,
     [string]$User = 'postgres'
 )
 $ErrorActionPreference = 'Stop'
+if (-not (Get-Command $Psql -ErrorAction SilentlyContinue)) {
+    throw "psql not found. Add the PostgreSQL bin folder to PATH or pass -Psql <full path to psql>."
+}
 $base = @('-U', $User, '-h', $HostName, '-p', $Port, '-X', '-q')
 
 & $Psql @base -d postgres -c 'DROP DATABASE IF EXISTS akoma_conc' -c 'CREATE DATABASE akoma_conc' | Out-Null

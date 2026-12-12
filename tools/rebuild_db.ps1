@@ -3,12 +3,15 @@
 # Set PGPASSWORD first if your server asks for a password.
 # WARNING: drops and recreates the named database.
 param(
-    [string]$Psql = 'C:\Program Files\PostgreSQL\16\bin\psql.exe',
+    [string]$Psql = 'psql',
     [string]$HostName = 'localhost',
     [int]$Port = 5432,
     [string]$User = 'postgres',
     [string]$Database = 'akoma_fitness'
 )
+if (-not (Get-Command $Psql -ErrorAction SilentlyContinue)) {
+    throw "psql not found. Add the PostgreSQL bin folder to PATH or pass -Psql <full path to psql>."
+}
 $base = @('-U', $User, '-h', $HostName, '-p', $Port, '-X', '-q')
 & $Psql @base -d postgres -c "DROP DATABASE IF EXISTS $Database" -c "CREATE DATABASE $Database" 2>&1 | Out-Null
 & $Psql @base -d $Database -v ON_ERROR_STOP=1 -f sql\01_schema.sql 2>&1 | Out-Null
