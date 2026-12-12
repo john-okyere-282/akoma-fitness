@@ -1,0 +1,9 @@
+# Command: mvn clean test   (PostgreSQL 16, database rebuilt with tools/rebuild_db.ps1)
+# Date: 2026-12-12
+[INFO] Building Akoma Fitness Studio data-access layer 1.0.0
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.743 s -- in akoma.BookingDaoTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.777 s -- in akoma.CapacityRuleTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.575 s -- in akoma.MemberDaoTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.647 s -- in akoma.SafetyAndAuditTest
+[INFO] Tests run: 22, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

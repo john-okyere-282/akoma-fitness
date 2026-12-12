@@ -1,23 +1,25 @@
+# Command: mvn -q exec:java   (after tools/rebuild_db.ps1; PostgreSQL 16)
+# Date: 2026-12-12
 
 == 1. CREATE a member
-created: Member[memberId=14, fullName=Demo Member, email=demo.1797003415589@example.com, phone=0240000000, joinedOn=2025-02-28]
+created: Member[memberId=40, fullName=Demo Member, email=demo.1797075543839@example.com, phone=0240000000, joinedOn=2025-02-28]
 
 == 2. READ it back by id and by email (case-insensitive)
-by id:    Member[memberId=14, fullName=Demo Member, email=demo.1797003415589@example.com, phone=0240000000, joinedOn=2025-02-28]
-by email: Member[memberId=14, fullName=Demo Member, email=demo.1797003415589@example.com, phone=0240000000, joinedOn=2025-02-28]
+by id:    Member[memberId=40, fullName=Demo Member, email=demo.1797075543839@example.com, phone=0240000000, joinedOn=2025-02-28]
+by email: Member[memberId=40, fullName=Demo Member, email=demo.1797075543839@example.com, phone=0240000000, joinedOn=2025-02-28]
 
 == 3. UPDATE the phone number
 updated: true -> 0249999999
 
 == 4. CREATE a booking in the empty Yoga session on 2025-02-28 18:00
-created: Booking[bookingId=101, memberId=14, sessionId=13, bookedAt=2026-12-11T15:36:56.895623, status=BOOKED]
+created: Booking[bookingId=117, memberId=40, sessionId=13, bookedAt=2026-12-12T11:39:05.633215, status=BOOKED]
 
 == 5. READ the member's bookings, then UPDATE the status (cancel, then book again)
-history: [Booking[bookingId=101, memberId=14, sessionId=13, bookedAt=2026-12-11T15:36:56.895623, status=BOOKED]]
+history: [Booking[bookingId=117, memberId=40, sessionId=13, bookedAt=2026-12-12T11:39:05.633215, status=BOOKED]]
 after cancel: CANCELLED
 after re-book: BOOKED
 
-== 6. The capacity rule: try to book the full Strength class on 2025-02-07 12:00 (8 of 8)
+== 6. The capacity rule: book the Strength class on 2025-02-07 12:00 (8 of 8 taken)
 refused by the database: Session 18 is full (8 of 8 spots taken)
 
 == 7. Protected history: try to delete the member while a booking exists
@@ -31,8 +33,8 @@ booking deleted: true
 member deleted:  true
 member still there? false
 
-== 10. The audit log recorded who did all of this
-  booking    INSERT  by Demo (front desk)
-  booking    UPDATE  by Demo (front desk)
-  booking    UPDATE  by Demo (front desk)
+== 10. The audit log recorded who did all of this (latest 10)
   booking    DELETE  by Demo (front desk)
+  booking    UPDATE  by Demo (front desk)
+  booking    UPDATE  by Demo (front desk)
+  booking    INSERT  by Demo (front desk)

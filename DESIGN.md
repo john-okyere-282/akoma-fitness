@@ -117,5 +117,5 @@ and evidence: NOTES.md, Step 8.
   already implies when a booking is named; I kept it on purpose so a monthly fee with no booking has an owner, and a
   composite foreign key stops the two disagreeing. That is a deliberate, enforced exception to strict 3NF.
 - The concurrency test is one run on one machine. It shows the lock works, not how it behaves under heavy load.
-- The Java layer has a demo and 36 automated checks (`src/test/java/akoma/DaoTest.java`). They need a live database
-  and are not run by a build tool.
+- The Java layer has a demo and 22 JUnit tests (`src/test/java/akoma`, run with `mvn test`). They need a live
+  database loaded first, so they cannot run on a clean machine without PostgreSQL.

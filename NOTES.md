@@ -117,7 +117,7 @@ Findings:
 - Audit: `set_config('app.user', ?, true)` runs at the start of every transaction, so the audit trigger records the staff name (here `Demo (front desk)`). `true` means the setting lasts for that transaction only.
 - Decision: delete exists because the brief asks for full CRUD. The normal way to undo a booking is `updateStatus(CANCELLED)`. Deleting a member who has history is refused by the database, which the demo shows.
 - Demo results (10 steps): create; read by id and by email in capitals; update phone; book the empty session; cancel and re-book; booking the full class refused with `SessionFullException`; member delete refused (foreign key); `x' OR '1'='1` finds nothing; delete booking then member; audit rows listed.
-- Build and run on Windows (after `tools/rebuild_db.ps1`): download the driver once, compile with `javac -d out -cp lib\postgresql-42.7.4.jar` over all files in `src\main\java`, run `java -cp "out;lib\postgresql-42.7.4.jar" akoma.Demo`. Full commands go in the README. `lib/` and `out/` are not committed.
+- Build and run: first done with `javac` and a downloaded driver jar. Replaced by Maven in Step 11 (`mvn exec:java`), so there is now one build path. See the README.
 - Compiled with `-Xlint:all`: no warnings (I added `serialVersionUID` to the exceptions).
 - Not covered: automated Java tests (the demo is the check). Member changes are not audited, because the brief asks for price and booking changes.
 
@@ -174,11 +174,35 @@ Gaps listed at the end of Step 9: no payments table, `member_note` not audited, 
 - Two more triggers using the existing `write_audit` function (no new logic): `audit_member_note` and `audit_payment`.
 - Trade-off: the audit log now holds a copy of note text. Health text is in two tables, so `audit_log` needs the same access control as `member_note`.
 
-**10c. Automated Java tests (`src/test/java/akoma/DaoTest.java`).**
+**10c. Automated Java tests (first version, one `DaoTest.java` program; rewritten with JUnit in Step 11).**
 - Plain Java, no framework (same reason as the earlier cannery project: no dependency to install). Exit code 0 or 1. It creates its own rows, uses a scratch 1-seat session in 2030, and cleans up.
 - 36 checks: member create/read/update/delete, case-insensitive email, missing-row results, duplicate and bad email refused, failed create rolled back, booking CRUD, duplicate booking reported as a duplicate and not as "full", cancel keeps history, full class gives `SessionFullException`, cancel then re-book works, re-activating while full is refused, member with bookings cannot be deleted, two injection strings find nothing and the table is intact, audit records the acting user.
 - Proof the tests can fail: I dropped the capacity trigger on the test database and re-ran. The two capacity checks failed (`a full class refuses a booking...` and `second person is refused`). I then rebuilt the database and got 36 passed, 0 failed.
-- Output saved in `DAO_TEST_OUTPUT.txt`.
+- Output was saved in `DAO_TEST_OUTPUT.txt` (removed in Step 11; current evidence is `TEST_OUTPUT.txt`).
 
-**Results after this step (fresh rebuild):** SQL tests 15 passed, 0 failed (new: 13 note audit, 14 payment for someone else's booking refused, 15 payment rules). Java tests 36 passed, 0 failed. `javac -Xlint:all` shows no warnings.
-- Not done, still true: the concurrency test is one run, and the tests need a live database (there is no build tool running them).
+**Results after this step (fresh rebuild):** SQL tests 15 passed, 0 failed (new: 13 note audit, 14 payment for someone else's booking refused, 15 payment rules). Java tests 36 passed, 0 failed (first version; current suite is 22 JUnit tests, see Step 11).
+- Not done, still true: the concurrency test is one run, and the tests need a live database loaded first.
+
+## Step 11: Professional Hygiene Check fixes
+- Source: the check returned -8.94 pts (19 units) over 10 categories. I cloned the open-source `kephas-here/zero-slopiness` skill and read its scanner and installer before running them (the scanner only reads files and runs `git log`). I installed it with its own `install.ps1` into `~/.agents/skills` and ran `Scan.java` on this repo: 116 findings before, 12 after.
+- Every finding the check cited, and what I did:
+
+| Category | Finding | Fix |
+|----------|---------|-----|
+| Readability | `emptySession`, `fullSession`, `firstLine(String s)` names | Renamed to `yogaSessionId`, `strengthSessionId`. `firstLine` removed because messages are now short |
+| Structure | `sessionIdAt` copied in Demo and test. Demo queried `audit_log` itself | New `SessionDao` and `AuditDao`, used by the demo and tests. Demo split into one method per step. Output goes through an injected `PrintStream` |
+| Correctness | unchecked `rs.next()` after `INSERT ... RETURNING`. Test cleanup in a `finally` could mask the real failure | Guarded with a `DataAccessException` that names the row. Test cleanup logs and never throws |
+| Error handling | empty-password fallback. Demo printed `UNEXPECTED` and still exited 0 | `AKOMA_DB_URL`, `_USER` and `_PASSWORD` are all required and fail fast. The demo throws if a rule is broken. Rollback uses `finally` and a logger instead of `catch (RuntimeException)` |
+| Security | default user `postgres`. `PGPASSWORD` advice | No default user. `sql/06_app_role.sql` creates a least-privilege role, and the 22 Java tests pass as that role. README prefers `.pgpass` |
+| Configuration | hard-coded `psql` path. Magic `2030-01-01` | Scripts use `psql` from `PATH` or `-Psql`. Fixture dates are named constants with a reason |
+| API and database | column list repeated in `BookingDao`. Unbounded audit query | One `COLUMNS` constant. `AuditDao` takes a `LIMIT` |
+| Tests | capacity test depended on seed data. Audit test only checked `count > 0` | Each test builds its own session, trainer and members (`Fixtures`). The audit test asserts table, action, row id and user |
+| Build | no single build path | `pom.xml` with pinned versions: `mvn test` and `mvn exec:java`. The `lib/` download and `javac` steps are gone |
+| Documentation | benchmark script not named. `btree_gist` unexplained. Fallback steps incomplete | README rewritten: deliverables, evidence index, prerequisites with versions, layout tree, run steps for both shells |
+
+- Tests: the single `DaoTest` program became 22 JUnit tests (`MemberDaoTest` 10, `BookingDaoTest` 7, `CapacityRuleTest` 3, `SafetyAndAuditTest` 2). Mutation check: with the capacity trigger dropped, 2 of the 3 `CapacityRuleTest` tests failed. After a rebuild all 22 pass. Evidence: `TEST_OUTPUT.txt`.
+- Scanner results I judged to be false positives: the "multiple variables" hits (commas inside SQL text), the `instanceof PSQLException` hit (only that driver class exposes the constraint name, so the check is needed), and one `assertThrows` that is assigned on the line above.
+- Not done:
+  - Commit subjects from Steps 3 to 10 are over 72 characters and use `Step N:` instead of `feat:` or `docs:`. Fixing that means rewriting pushed history, which needs your approval. New commits use conventional prefixes.
+  - The `\password` line in `sql/06_app_role.sql` is interactive, so I could not run it non-interactively. I tested the same grants with a password given on the command line.
+  - The tests still need a database loaded first.
