@@ -1,8 +1,16 @@
+# Build output
+target/
+*.class
+
+# Local secrets and settings
+.env
+
+# Database files
 *.db
 *.sqlite
+
+# Editors and OS
 .idea/
 .vscode/
 .DS_Store
-
-lib/
-out/
+Thumbs.db
